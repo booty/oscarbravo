@@ -13,16 +13,25 @@ This is a Rails+React application. It is essentially "Reddit, but with social/da
 - Prefer explicit code over metaprogramming. Add dependencies or architectural layers only when existing tools and patterns fall short.
 - Keep changes focused. Avoid unrelated refactoring and speculative abstractions.
 
-## Dependency direction
+## Domain boundaries and dependency direction
 
+- Design for a modular monolith. Give each business domain clear ownership of its data and rules.
+- Use consistent domain namespaces across commands, queries, and jobs. Depend on public interfaces and avoid cycles between domains.
+- Pass dependencies and execution context such as the actor or viewer explicitly. Avoid mutable global and class-level state.
 - Keep controllers focused on HTTP concerns. Controllers and jobs can invoke commands.
+- Use an `ApplicationCommand` for business operations that coordinate multiple models.
+
+## Active Record and queries
+
 - Models own their validations, associations, scopes, and domain behavior. Prefer declared associations when navigating related records.
 - Avoid direct dependencies between unrelated models and prevent dependency cycles. Models must never invoke commands.
-- Use an `ApplicationCommand` for business operations that coordinate multiple models.
+- Keep callbacks predictable and local to the model. Use commands for workflows, changes to unrelated records, and external service calls.
+- Extract complex, reusable reads into query objects. Query objects must never mutate application state.
 
 ## Privacy and authorization
 
 - Enforce authorization on the server. Apply equivalent access rules to HTML and JSON endpoints.
+- Centralize reusable authorization and visibility rules. Apply them consistently across queries, feeds, search, notifications, and caches.
 - Account for record visibility, blocking, and privacy settings when reading or changing data.
 - Treat personal information and user-generated content as potentially sensitive. Keep sensitive data out of logs and explicitly select attributes for JSON responses.
 - Test unauthorized access and cross-user data isolation.
@@ -33,6 +42,26 @@ This is a Rails+React application. It is essentially "Reddit, but with social/da
 - Enforce invariants with foreign keys, `NOT NULL`, unique indexes, and check constraints where appropriate. Mirror important constraints with model validations for useful errors.
 - Consider concurrent writes and race conditions. Back uniqueness requirements with database constraints or unique indexes.
 - Prefer reversible migrations. Change a shipped schema through a new migration. Never edit a shipped migration.
+- Keep schema changes compatible with application versions running during deployment. Separate substantial data backfills from schema migrations.
+
+## Transactions and concurrency
+
+- Assume concurrent execution and duplicate delivery. Make retryable operations idempotent.
+- Keep transactions short and avoid external I/O inside them.
+- Defer side effects that depend on committed data until the transaction commits.
+- Plan for partial failures and recovery. Acquire locks in a consistent order to reduce deadlocks.
+
+## Background jobs
+
+- Keep jobs thin. Delegate business operations to commands and pass minimal, serializable arguments.
+- Account for retries and records that changed or disappeared after enqueueing.
+- Process large datasets in bounded batches that can resume after interruption.
+
+## Operational safety
+
+- Preserve compatibility with previously enqueued jobs and published API contracts.
+- Define cache invalidation before introducing caching. Include relevant authorization and personalization context in cache keys.
+- Make significant business operations observable through structured events or logs. Never silently swallow exceptions.
 
 ## Performance
 
@@ -54,6 +83,8 @@ This is a Rails+React application. It is essentially "Reddit, but with social/da
 
 - Use RSpec for Ruby tests. Add or update specs for behavior changes. For bugs, reproduce the failure with a spec first when practical.
 - Exercise public behavior. Prefer request specs over controller specs.
+- Keep specs deterministic and independent of execution order. Create only the records each example needs.
+- Avoid real external network requests and arbitrary sleeps.
 - Run relevant specs during development and the full suite with `bundle exec rspec` before completing substantive changes when practical.
 - Report failures and any verification you could not complete.
 
